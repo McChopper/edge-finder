@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Edge Finder</title>
+	</head>
+	<body>
+		<main class="app">
+			<!-- one large picture: first the workpiece to tap, then the sequence at the chosen place -->
+			<section class="stage choosing" id="stage" aria-label="Place to probe">
+				<div class="map" id="map"></div>
+				<p class="tip">Tap the place to probe</p>
+				<div class="sketch-pic" id="s-sketch"></div>
+				<div class="sketch-pic" id="m-sketch" hidden></div>
+				<button type="button" class="again" id="again"><span class="thumb" id="thumb" aria-hidden="true" inert></span>Choose another place</button>
+			</section>
+
+			<section class="side" id="side" aria-label="Values and run">
+				<header class="no-pick"><h1>No place selected</h1><p>Tap a place on the workpiece.</p></header>
+				<div class="variants" id="variants" role="group" aria-label="How to probe it"></div>
+				<div class="area" id="single">
+					<header class="title">
+						<h1 id="kind-title"></h1><p id="start"></p>
+					</header>
+					<div class="outcome" id="s-outcome" role="status"></div>
+					<div class="fields" id="fields"></div>
+					<div class="folded">
+						<div id="adv"></div>
+						<details class="gcode">
+							<summary>Show G-code <span class="badge">unverified</span></summary>
+							<pre class="code" id="code" tabindex="0" aria-label="Generated G-code"></pre>
+							<div class="actions">
+								<button type="button" id="copy">Copy</button>
+								<button type="button" id="export">Export (.nc)</button>
+								<span class="status" id="status" role="status"></span>
+							</div>
+						</details>
+					</div>
+					<div id="s-runbar"></div>
+					<ul class="errors" id="errors" role="alert"></ul>
+				</div>
+				<div class="area" id="multi" hidden>
+					<header class="title">
+						<h1 id="m-title"></h1><p id="m-hint"></p><details class="more" id="m-more"><summary>How it works</summary><p id="m-more-text"></p></details>
+					</header>
+					<div id="m-run" hidden>
+						<div class="outcome" id="m-outcome" role="status"></div>
+						<ul class="warnings" id="m-warnings"></ul>
+						<div class="actions">
+							<span id="m-result-actions" hidden></span>
+							<button type="button" id="m-export-log">Export log</button>
+							<span class="status" id="m-status" role="status"></span>
+						</div>
+						<details class="log">
+							<summary>Log</summary>
+							<ol id="m-log"></ol>
+						</details>
+					</div>
+					<div class="fields" id="m-fields"></div>
+					<div class="folded">
+						<div id="m-adv"></div>
+						<details class="gcode">
+							<summary>Show G-code <span class="badge">unverified</span></summary>
+							<h3 id="m-step-title"></h3>
+							<pre class="code" id="m-code" tabindex="0" aria-label="G-code of this step"></pre>
+							<div class="actions">
+								<button type="button" id="m-copy">Copy block</button>
+								<button type="button" id="m-export">Export block (.nc)</button>
+								<span class="status" id="m-code-status" role="status"></span>
+							</div>
+							<p class="note">
+								Classic GRBL 1.1 cannot calculate, so every step is one short block. From GRBL's answer
+								<code>[PRB:x,y,z:1]</code> the plugin calculates the next one. Positions are machine
+								coordinates (<code>G53</code>), the result is written with <code>G10 L2</code>.
+							</p>
+						</details>
+					</div>
+					<div id="m-runbar"></div>
+					<ul class="errors" id="m-errors" role="alert"></ul>
+				</div>
+				<div class="chips">
+					<span class="chip" id="machine-state" role="status" data-state="off">Machine: not connected</span>
+					<span class="chip" id="probe-state" role="status" data-state="unknown">Probe: Unknown</span>
+				</div>
+			</section>
+		</main>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

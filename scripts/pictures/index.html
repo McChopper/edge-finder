@@ -1,0 +1,161 @@
+<!doctype html><meta charset="utf-8"><title>Edge Finder pictures</title>
+<style>body{margin:0;background:#222;color:#ccc;font:13px system-ui}canvas{display:block}</style>
+<button id="go">Render all pictures</button> <span id="log"></span><canvas id="c"></canvas>
+<script id="fs" type="x">#version 300 es
+precision highp float; precision highp int;
+out vec4 o;
+uniform sampler2D prev; uniform vec2 res; uniform int frame; uniform float light; uniform vec2 center; uniform float ppm;
+uniform vec4 box; uniform float top; uniform float disc; uniform float hole; uniform vec4 pocket; uniform vec3 rot; uniform int steel; uniform int mode; uniform int holes; uniform vec2 hp[4]; uniform vec4 offs; uniform vec4 boss;
+uniform float PITCH; uniform float D;
+uniform float ZB; uniform float studio; uniform float ground;                 // studio: corner radius of the plate, plain ground instead of the table
+uint s;
+float rnd(){ s=s*747796405u+2891336453u; uint w=((s>>((s>>28u)+4u))^s)*277803737u; w=(w>>22u)^w; return float(w)/4294967295.; }
+float h1(float n){ return fract(sin(n*127.1)*43758.5453); }
+float rbox(vec3 p, vec3 b, float r){ vec3 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
+float cyl(vec3 p, float z0, float z1, float r, float e){ vec2 d=vec2(length(p.xy)-r, abs(p.z-.5*(z0+z1))-.5*(z1-z0))+e; return min(max(d.x,d.y),0.)+length(max(d,0.))-e; }
+float cone(vec3 p, float z0, float z1, float r0, float r1){ float t=clamp((p.z-z0)/(z1-z0),0.,1.); float r=mix(r0,r1,t); return max((length(p.xy)-r)*.93, max(z0-p.z,p.z-z1)); }
+vec2 mn(vec2 a, vec2 b){ return a.x<b.x?a:b; }
+vec2 probe(vec3 p){
+  vec2 d=vec2(length(p)-1.15,6.);
+  d=mn(d,vec2(cyl(p,.6,20.,.5,.05),5.));                                     // stylus
+  d=mn(d,vec2(cyl(p,19.,24.,1.5,.25),5.));                                   // stylus holder
+  d=mn(d,vec2(cone(p,23.8,30.,2.3,4.2),5.));
+  d=mn(d,vec2(cyl(p,30.,32.4,6.,.4),3.));                                    // seal
+  float disc=cyl(p,32.4,43.6,15.,.7);
+  disc=max(disc,.45-length(vec2(length(p.xy)-15.,p.z-35.4)));
+  disc=max(disc,.45-length(vec2(length(p.xy)-15.,p.z-40.8)));
+  d=mn(d,vec2(disc,4.));
+  float body=cyl(p,44.2,61.,12.6,.9);
+  body=max(body,-rbox(p-vec3(0,-12.8,52.),vec3(3.6,1.6,1.3),1.2));           // port
+  d=mn(d,vec2(body,3.));
+  d=mn(d,vec2(cyl(p,43.4,44.4,12.,.1),5.));
+  d=mn(d,vec2(length(p-vec3(6.6,-10.65,56.6))-.55,7.));                      // status LED
+  d=mn(d,vec2(cyl(p,60.8,64.5,7.,.6),5.));
+  d=mn(d,vec2(cyl(p,64.,400.,4.,.1),5.));                                    // shank
+  return d;
+}
+vec2 map(vec3 p){
+  vec2 d=vec2(1e5,0.);
+  if(mode==1) return probe(p);
+  // table with T-slots along X
+  float ty=mod(p.y+18.,36.)-18., tb=p.z-ZB;
+  if(studio>0.) tb=p.z-ZB;
+  float slot=max(abs(ty)-2.6,-(tb)-8.), slotT=max(abs(ty)-5.2,abs(tb+7.)-2.4);
+  d=mn(d,vec2(studio>0.?tb:max(tb,-min(slot,slotT)),1.));
+  // workpiece: turned by rot.x about rot.yz
+  float cr=cos(rot.x), sr=sin(rot.x); vec2 w=p.xy-rot.yz; vec3 m=vec3(cr*w.x+sr*w.y+rot.y,-sr*w.x+cr*w.y+rot.z,p.z);
+  float pt=1e5;
+  if(box.y>box.x) pt=rbox(m-vec3(.5*(box.x+box.y),.5*(box.z+box.w),.5*(ZB+top)+.02),vec3(.5*(box.y-box.x),.5*(box.w-box.z),.5*(top-ZB)),.7);
+  if(studio>0.){ vec2 q=abs(m.xy-vec2(.5*(box.x+box.y),.5*(box.z+box.w)))-.5*vec2(box.y-box.x,box.w-box.z)+studio; float e=length(max(q,0.))+min(max(q.x,q.y),0.)-studio, z=abs(m.z-.5*ZB)+.5*ZB; pt=max(max(e,z),(e+z)*.7071+.55); }
+  if(disc>0.) pt=min(pt,cyl(m,ZB+.02,0.,disc,.7));
+  if(pt<8.){
+    if(hole>0.){ float r=length(m.xy-offs.zw); pt=max(pt,hole-r); pt=max(pt,(hole+.9-r+m.z)*.7071); }
+    if(pocket.x>0.){ vec2 q=abs(m.xy-offs.xy)-pocket.xy+pocket.w; float e=length(max(q,0.))+min(max(q.x,q.y),0.)-pocket.w; pt=max(pt,-max(e,-m.z-pocket.z)); pt=max(pt,-max((e-.9-m.z)*.7071,-m.z-1.5)); }
+    for(int i=0;i<4;i++){ if(i>=holes) break; float r=length(m.xy-hp[i]), z=m.z-top;
+      pt=max(pt,-max(r-2.6,-z-16.)); pt=max(pt,-max(r-4.6,-z-4.2)); pt=max(pt,(5.1-r+z)*.7071); }
+  }
+  if(boss.z>0.) { float r=length(m.xy-boss.xy)-boss.z, z=m.z-boss.w; pt=min(pt,max(max(r,z),max(-m.z-1.,(r+z)*.7071+.8))); }       // boss on top of the block
+  d=mn(d,vec2(pt,2.));
+  return d;
+}
+vec3 nrm(vec3 p){ vec2 e=vec2(.004,-.004); return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x); }
+vec2 march(vec3 ro, vec3 rd, float tmax){ float t=.0; for(int i=0;i<170;i++){ vec2 h=map(ro+rd*t); if(h.x<.0025) return vec2(t,h.y); t+=h.x*.92; if(t>tmax) break; } return vec2(-1.,0.); }
+float rect(vec3 d, vec3 n, vec3 u, vec2 half_, float soft){ float k=dot(d,n); if(k<=0.) return 0.; vec3 v=normalize(cross(n,u)); vec2 q=abs(vec2(dot(d,u),dot(d,v))/k)-half_; return smoothstep(soft,-soft,max(q.x,q.y)); }
+vec3 env(vec3 d){
+  vec3 dk=mix(vec3(.030,.034,.040),vec3(.085,.095,.110),smoothstep(-.2,1.,d.z));
+  vec3 lt=mix(vec3(.42,.44,.46),vec3(.80,.83,.87),smoothstep(-.2,1.,d.z));
+  vec3 e=mix(dk,lt,light);
+  float k=mix(1.,.72,light);
+  e+=k*vec3(1.,.985,.96)*5.2*rect(d,normalize(vec3(-.55,-.10,.85)),vec3(0,1,0),vec2(.55,.34),.10);
+  e+=k*vec3(.80,.90,1.)*3.6*rect(d,normalize(vec3(.75,.55,.45)),normalize(vec3(-.55,.75,0)),vec2(.18,.6),.08);
+  e+=k*vec3(.85,.92,1.)*2.6*rect(d,normalize(vec3(-.95,.35,.28)),normalize(vec3(-.35,-.95,0)),vec2(.16,.5),.08);
+  e+=k*vec3(1.,.99,.97)*mix(.16,.95,smoothstep(.35,-.45,d.x))*rect(d,normalize(vec3(.0,.9,.62)),vec3(1,0,0),vec2(1.3,.34),.25);
+  if(mode==1) e+=vec3(.95,.98,1.)*1.1*rect(d,normalize(vec3(-.7,-1.,.05)),vec3(0,0,1),vec2(.9,.28),.12);
+  e+=k*vec3(1.)*.55*rect(d,normalize(vec3(.25,-1.,.35)),vec3(1,0,0),vec2(.7,.5),.25);
+  return e;
+}
+void mat(float m, vec3 p, inout vec3 n, out vec3 alb, out float rough, out bool metal, out vec3 emi){
+  emi=vec3(0); metal=true; alb=vec3(.9); rough=.3;
+  if(m<1.5 && studio>0.){ metal=false; alb=ground*vec3(1.,1.02,1.04); rough=.75;
+  } else if(m<1.5){ alb=mix(vec3(.105,.112,.122),vec3(.46,.48,.50),light); rough=.46; metal=true;
+    if(n.z>.9){ n=normalize(n+vec3(.0,.035*(h1(floor(p.y*7.))-.5),0)); }
+  } else if(m<2.5 && steel==1){ alb=vec3(.60,.62,.65); rough=.15;
+  } else if(m<2.5){ alb=vec3(.86,.87,.885); rough=.27;
+    if(n.z>.9){ float a=.045*(h1(floor(p.y*5.))-.5)+.02*(h1(floor(p.y*23.))-.5); n=normalize(n+vec3(.012*(h1(floor(p.y*5.)+7.)-.5),a,0)); rough=p.z<top-1.?.55:.24; }
+    else if(abs(n.z)<.2){ n=normalize(n+vec3(0,0,.05*(h1(floor(p.z*4.))-.5))); rough=.34; }
+  } else if(m<3.5){ metal=false; alb=vec3(.018,.019,.021); rough=.38;
+  } else if(m<4.5){ alb=vec3(.83,.84,.855); rough=.22; if(abs(n.z)<.3) n=normalize(n+vec3(0,0,.10*(h1(floor(p.z*9.))-.5)));
+  } else if(m<5.5){ alb=vec3(.80,.81,.83); rough=.34;
+  } else if(m<6.5){ metal=false; alb=vec3(.42,.012,.02); rough=.07;
+  } else { metal=false; alb=vec3(.02); emi=vec3(.10,1.9,.75); }
+}
+vec3 cosine(vec3 n){ float a=6.2831853*rnd(), z=2.*rnd()-1.; float r=sqrt(max(0.,1.-z*z)); return normalize(n+vec3(r*cos(a),r*sin(a),z)*.999); }
+vec3 ggx(vec3 n, float r){ float a=r*r, u=rnd(), v=6.2831853*rnd(); float c=sqrt((1.-u)/(1.+(a*a-1.)*u)), q=sqrt(max(0.,1.-c*c)); vec3 t=normalize(abs(n.z)<.99?cross(n,vec3(0,0,1)):cross(n,vec3(1,0,0))), b=cross(n,t); return normalize(t*q*cos(v)+b*q*sin(v)+n*c); }
+void main(){
+  s=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(frame)*26699u+1u; rnd();
+  vec3 fw=vec3(0,cos(PITCH),-sin(PITCH)), up=vec3(0,sin(PITCH),cos(PITCH));
+  vec4 acc=vec4(0);
+  for(int k=0;k<2;k++){
+    vec2 px=(gl_FragCoord.xy+vec2(rnd(),rnd())-.5);
+    vec2 q=vec2(px.x-center.x, px.y-center.y)/ppm;
+    vec3 ro=-fw*D, rd=normalize(fw*D+vec3(1,0,0)*q.x+up*q.y);
+    float skip=mode==1?120.:300.; ro+=rd*skip;
+    vec3 col=vec3(0), th=vec3(1); float al=0.;
+    for(int b=0;b<5;b++){
+      vec2 h=march(ro,rd,900.);
+      if(h.x<0.){ if(b>0) col+=th*env(rd); else if(mode!=1) col+=th*env(rd)*.3; break; }
+      if(b==0) al=1.;
+      vec3 p=ro+rd*h.x, n=nrm(p), gn=n; vec3 alb,em; float ro_; bool me; mat(h.y,p,n,alb,ro_,me,em);
+      col+=th*em;
+      if(dot(n,rd)>0.) n=gn;
+      vec3 m=ggx(n,ro_); float vh=max(dot(-rd,m),0.);
+      float fr=pow(1.-vh,5.);
+      if(me){ vec3 d2=reflect(rd,m); if(dot(d2,gn)<=0.) break; th*=alb+(1.-alb)*fr; rd=d2; }
+      else { float F=.045+.955*fr; if(rnd()<F){ vec3 d2=reflect(rd,m); if(dot(d2,gn)<=0.) break; rd=d2; } else { th*=alb; rd=cosine(gn);} }
+      ro=p+gn*.012;
+      if(b>2){ float pc=max(th.x,max(th.y,th.z)); if(rnd()>pc) break; th/=pc; }
+    }
+    acc+=vec4(min(col,vec3(14.)),al);
+  }
+  vec4 pv=texelFetch(prev,ivec2(gl_FragCoord.xy),0);
+  o=frame==0?acc:pv+acc;
+}
+</script>
+<script id="fs2" type="x">#version 300 es
+precision highp float; out vec4 o; uniform sampler2D prev; uniform float n; uniform float expo; uniform int mode;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){ vec4 c=texelFetch(prev,ivec2(gl_FragCoord.xy),0)/n; float a=mode==1?c.a:1.; vec3 k=a>0.?c.rgb/a:vec3(0); k=pow(aces(k*expo),vec3(1./2.2)); o=vec4(k*a,a); }
+</script>
+<script type="module">
+// Path tracer for the pictures in src/pictures – see serve.mjs.
+const cv=document.getElementById("c"), gl=cv.getContext("webgl2",{premultipliedAlpha:true,alpha:true,preserveDrawingBuffer:true});
+const ok=gl&&gl.getExtension("EXT_color_buffer_float"); const log=(t)=>document.getElementById("log").textContent=t;
+const vs="#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}";
+function prog(f){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,document.getElementById(f).textContent]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
+const P1=prog("fs"),P2=prog("fs2");
+const { view: VIEW, scenes: SCENES } = await (await fetch("/scenes.json")).json();
+window.render=async(name,{light=0,spp=300,w=VIEW.width,h=VIEW.height,probe=false,expo=1,ground=0,cy=VIEW.centerY}={})=>{
+  const c=SCENES[name]||{}, V={...VIEW,...c.view}; if(!probe&&c.view) cy=V.centerY; cv.width=w;cv.height=h;
+  const tex=[0,1].map(()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f};});
+  gl.viewport(0,0,w,h); const u=(p,n)=>gl.getUniformLocation(p,n); const N=Math.ceil(spp/2);
+  for(let i=0;i<N;i++){ gl.useProgram(P1);gl.bindFramebuffer(gl.FRAMEBUFFER,tex[(i+1)%2].f);gl.bindTexture(gl.TEXTURE_2D,tex[i%2].t);
+    gl.uniform2f(u(P1,"res"),w,h);gl.uniform1i(u(P1,"frame"),i);gl.uniform1f(u(P1,"light"),light);gl.uniform2f(u(P1,"center"),w/2,h*cy);gl.uniform1f(u(P1,"ppm"),V.scale);gl.uniform1f(u(P1,"PITCH"),V.pitch);gl.uniform1f(u(P1,"D"),V.distance);gl.uniform1f(u(P1,"ZB"),V.bed);gl.uniform1f(u(P1,"studio"),c.studio?.corner||0);gl.uniform1f(u(P1,"ground"),ground);
+    gl.uniform4f(u(P1,"box"),...(c.box||[0,0,0,0]));gl.uniform1f(u(P1,"top"),c.top||0);gl.uniform1f(u(P1,"disc"),c.disc||0);gl.uniform4f(u(P1,"pocket"),...(c.pocket||[0,0,0,0]));gl.uniform3f(u(P1,"rot"),(c.rot||0)*Math.PI/180,...(c.pivot||[0,0]));gl.uniform1i(u(P1,"steel"),c.steel?1:0);gl.uniform1f(u(P1,"hole"),c.hole||0);gl.uniform4f(u(P1,"offs"),...(c.pocketAt||[0,0]),...(c.holeAt||[0,0]));gl.uniform4f(u(P1,"boss"),...(c.boss||[0,0,0,0]));gl.uniform1i(u(P1,"mode"),probe?1:0);gl.uniform1i(u(P1,"holes"),(c.holes||[]).length);gl.uniform2fv(u(P1,"hp"),[...(c.holes||[]).flat(),0,0,0,0,0,0,0,0].slice(0,8));
+    gl.drawArrays(gl.TRIANGLES,0,3); if(i%4===3){ gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4)); await new Promise(r=>setTimeout(r)); } }
+  gl.useProgram(P2);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,tex[N%2].t);gl.uniform1f(u(P2,"n"),N*2);gl.uniform1f(u(P2,"expo"),expo);gl.uniform1i(u(P2,"mode"),probe?1:0);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3);
+  tex.forEach(({t,f})=>{gl.deleteTexture(t);gl.deleteFramebuffer(f);});
+};
+window.cv=cv; window.gl=gl;
+window.save=async(file)=>{ const b=await new Promise(r=>cv.toBlob(r,"image/webp",.88)); const x=await fetch("/save/"+file,{method:"POST",body:b}); return file+" "+b.size+" "+x.status; };
+// Renders everything; the probe is a separate transparent layer (its ball centre at x 180, y 950 of 360 x 1000).
+window.all=async(names=Object.keys(SCENES),spp=1600)=>{
+  const out=[];
+  for(const [th,light,expo,pl,pe] of [["dark",0,.95,.08,1.25],["light",1,.8,.3,.95]]){
+    for(const n of names){ log(n+" "+th); const [l,e,ground]=SCENES[n].studio?.[th]||[light,expo,0]; await render(n,{light:l,spp,expo:e,ground}); out.push(await save(n+"-"+th+".webp")); }
+    await render("",{light:pl,spp:spp+400,expo:pe,probe:true,w:360,h:1000,cy:.05}); out.push(await save("probe-"+th+".webp"));
+  }
+  log("done: "+out.length+" pictures"); return out;
+};
+document.getElementById("go").onclick=()=>all();
+if(!ok) log("WebGL2 with float textures is missing");
+</script>

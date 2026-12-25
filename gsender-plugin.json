@@ -1,0 +1,47 @@
+{
+  "id": "de.edgefinder.edge-finder",
+  "name": "Edge Finder",
+  "description": "Probe edges, corners, bores and surfaces with classic GRBL 1.1: line-by-line execution, D_eff calibration, skew measurement, live probe status.",
+  "version": "0.18.1",
+  "engine": ">=1.7.0",
+  "ui": {
+    "entry": "ui/index.html",
+    "contributions": [
+      {
+        "slot": "tools-page",
+        "route": "edge-finder",
+        "label": "Edge Finder"
+      },
+      {
+        "slot": "visualizer-overlay",
+        "label": "Edge Finder",
+        "icon": "📍",
+        "width": 480
+      }
+    ]
+  },
+  "permissions": [
+    "clipboard-write",
+    "machine:read",
+    "machine:write",
+    "machine:query"
+  ],
+  "capabilities": {
+    "requestTypes": [
+      "file:save",
+      "storage:get",
+      "storage:set",
+      "machine:get:context",
+      "machine:command",
+      "machine:query"
+    ],
+    "topics": [
+      "controller"
+    ],
+    "allowedFunctions": [
+      "file",
+      "storage",
+      "machine"
+    ]
+  }
+}

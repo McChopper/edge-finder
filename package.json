@@ -1,0 +1,29 @@
+{
+  "name": "edge-finder",
+  "private": true,
+  "version": "0.18.1",
+  "description": "Edge Finder – probing plugin for gSender with classic GRBL 1.1",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "pictures": "node scripts/pictures/serve.mjs",
+    "package": "npm test && npm run build && node scripts/package.mjs",
+    "deploy": "npm run package && node scripts/install.mjs --start"
+  },
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "@sienci/gsender-plugin-sdk": "0.3.0"
+  },
+  "devDependencies": {
+    "jszip": "^3.10.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  }
+}
